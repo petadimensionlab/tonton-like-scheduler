@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>日程調整アプリ ガイド（閲覧・登録・編集のページ案内）</title>
+<style>
+  :root{
+    --ink:#1f2933; --muted:#5f6b76; --line:#e4e7eb;
+    --accent:#2f6f4f; --accent-soft:#eaf3ee;
+    --warn-bg:#fff7e6; --warn-line:#f0c36d; --warn-ink:#8a5a00;
+    --code-bg:#f5f7f9;
+  }
+  *{box-sizing:border-box;}
+  body{
+    margin:0; background:#f7f8fa; color:var(--ink);
+    font-family:"Hiragino Sans","Hiragino Kaku Gothic ProN","Yu Gothic",Meiryo,sans-serif;
+    line-height:1.75; font-size:15px;
+  }
+  .wrap{max-width:880px; margin:0 auto; padding:32px 20px 64px;}
+  header{background:#fff; border:1px solid var(--line); border-radius:12px; padding:24px 28px;}
+  h1{font-size:22px; margin:0 0 6px;}
+  .sub{color:var(--muted); margin:0;}
+  h2{
+    font-size:17px; margin:36px 0 12px; padding:8px 12px;
+    background:var(--accent-soft); border-left:4px solid var(--accent); border-radius:0 6px 6px 0;
+  }
+  h3{font-size:15px; margin:22px 0 8px;}
+  .card{background:#fff; border:1px solid var(--line); border-radius:12px; padding:18px 22px; margin:12px 0;}
+  .url{
+    display:block; background:var(--code-bg); border:1px solid var(--line); border-radius:8px;
+    padding:10px 12px; font-family:Menlo,Consolas,monospace; font-size:12.5px;
+    word-break:break-all; margin:8px 0;
+  }
+  table{width:100%; border-collapse:collapse; background:#fff; font-size:14px;}
+  th,td{border:1px solid var(--line); padding:10px 12px; text-align:left; vertical-align:top;}
+  th{background:#f0f2f5;}
+  .tag{
+    display:inline-block; font-size:11.5px; padding:2px 8px; border-radius:999px;
+    background:var(--accent); color:#fff; margin-right:6px; vertical-align:1px;
+  }
+  .tag.gray{background:var(--muted);}
+  .flow{display:flex; flex-wrap:wrap; gap:8px; align-items:stretch;}
+  .flow .step{
+    flex:1 1 150px; background:#fff; border:1px solid var(--line); border-radius:10px;
+    padding:12px; text-align:center; position:relative;
+  }
+  .flow .step b{display:block; margin-bottom:4px; color:var(--accent);}
+  .flow .arrow{align-self:center; color:var(--muted); font-size:18px; flex:0 0 auto;}
+  .warn{
+    background:var(--warn-bg); border:1px solid var(--warn-line); color:var(--warn-ink);
+    border-radius:10px; padding:12px 16px; margin:12px 0;
+  }
+  .legend span{
+    display:inline-block; margin:4px 14px 4px 0; padding:4px 10px; border-radius:6px;
+    border:1px solid var(--line); background:#fff;
+  }
+  code{background:var(--code-bg); border:1px solid var(--line); border-radius:4px; padding:1px 5px; font-size:12.5px;}
+  ul{margin:8px 0; padding-left:22px;}
+  footer{margin-top:40px; color:var(--muted); font-size:12.5px;}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header>
+  <h1>日程調整アプリ 使い方ガイド</h1>
+  <p class="sub">閲覧ページ・新規登録ページ・登録後の編集ページへの行き方（2026-12-15 現在 / デプロイ バージョン4）</p>
+</header>
+
+<h2>0. 基本URL</h2>
+<div class="card">
+  <p>このアプリはすべてのページが <b>1つのURL</b> で、末尾の <code>?e=...</code> や <code>&edit=...</code> の有無で画面が切り替わります。</p>
+  <span class="tag gray">アプリ基本URL</span>
+  <span class="url">https://script.google.com/macros/s/AKfycbxKYQEhMh8-rwEX-N-rUno6noIJIKe9b-ifIxydJ9nyZ2rkQfFN_g5dFZ86QVccwDIq/exec</span>
+  <div class="warn">ブラウザのURLに <code>/u/数字/</code> が挿さった形で開くと「ページが見つかりません」になることがあります。<br>
+  その場合は <code>macros/</code> の直後の <code>u/2/</code> などを削除するか、シークレットウィンドウで開いてください。</div>
+</div>
+
+<h2>1. 新規登録（イベント作成）ページ</h2>
+<div class="card">
+  <p><b>基本URLだけをそのまま開くと「イベント作成」画面</b>になります。イベント名・候補日（最大31日）・開始／終了時刻・間隔（15/30/60分）を入力して作成すると、<b>参加用URL</b>が表示され、「新規登録用URLをコピー」ボタンでコピーできます。</p>
+  <span class="tag">作成ページ</span>
+  <span class="url">https://script.google.com/macros/s/AKfycbxKYQEhMh8-rwEX-N-rUno6noIJIKe9b-ifIxydJ9nyZ2rkQfFN_g5dFZ86QVccwDIq/exec</span>
+  <ul>
+    <li>URLを知る人なら誰でも作成できます（アカウント制限なし）。</li>
+    <li>作成後は表示される<b>参加用URL</b>（<code>?e=&lt;イベントID&gt;</code> が付いたURL）を参加者に配布してください。</li>
+    <li>候補枠は最大300個まで（例：29日 × 9時間 × 60分間隔 = 261枠）。</li>
+  </ul>
+</div>
+
+<h2>2. 登録済みデータの閲覧ページ（参加者向け）</h2>
+<div class="card">
+  <p><code>?e=&lt;イベントID&gt;</code> を付けたURLを開くと、そのイベントの<b>全参加者の回答まとめ表</b>と<b>自分の回答入力欄</b>が表示されます。</p>
+  <span class="tag">閲覧・回答登録（現在のイベント「砂川さん日程調整」）</span>
+  <span class="url">https://script.google.com/macros/s/AKfycbxKYQEhMh8-rwEX-N-rUno6noIJIKe9b-ifIxydJ9nyZ2rkQfFN_g5dFZ86QVccwDIq/exec?e=631d712d6246487da9c7d39240626480</span>
+  <h3>表示されるもの</h3>
+  <ul>
+    <li>参加者 × 日時のマーク一覧表（誰がどの枠を ○／△／× にしているか）</li>
+    <li>参加者それぞれの「連絡事項」（500文字まで）</li>
+    <li>自分の回答入力表（マスをクリック／ドラッグでマーク→「回答を送信する」）</li>
+  </ul>
+  <h3>マークの意味</h3>
+  <div class="legend">
+    <span>☆ 対面で参加可能</span><span>○ オンラインであれば参加可能</span><span>△ 予定ありだが変更可能</span><span>&times; 参加不可</span>
+  </div>
+</div>
+
+<h2>3. 登録後のページ（送信完了画面と「編集URL」）</h2>
+<div class="card">
+  <p>回答を送信すると、同じ画面上に<b>「回答を送信しました！」のメッセージと「自分の編集URL」ボタン</b>が表示されます。この編集URLを控えておくと、後から自分の回答だけを変更できます。</p>
+  <span class="tag gray">編集URLの形</span>
+  <span class="url">…/exec?e=&lt;イベントID&gt;&amp;edit=&lt;あなたの編集トークン&gt;</span>
+  <p>編集URLを開くと、<b>自分の回答欄だけが編集可能</b>な状態でイベントページが表示されます（他人の回答は閲覧のみ）。</p>
+  <h3>編集URLの入手方法</h3>
+  <p>編集URLは回答送信時に画面表示されるほか、スプレッドシート「日程調整」の <code>Answers</code> シートの <code>edit_token</code> 列から再取得できます（砂川さんイベント分は別途管理者へお渡し済み）。セキュリティのため、トークン実物をこのガイドには記載しません。</p>
+  <ul>
+    <li>編集トークンを忘れた場合でも、同じ編集URLを持っている人だけが編集できます（共有は慎重に）。</li>
+    <li>編集URLを開いて再送信すれば、いつでも上書き更新できます。</li>
+  </ul>
+</div>
+
+<h2>4. 流れまとめ</h2>
+<div class="card flow">
+  <div class="step"><b>① 作成</b>基本URLを開く<br>イベント作成フォーム</div>
+  <div class="arrow">→</div>
+  <div class="step"><b>② 配布</b>参加用URL<br>(<code>?e=</code>付き) を送る</div>
+  <div class="arrow">→</div>
+  <div class="step"><b>③ 回答登録</b>参加者は閲覧ページで<br>マークして送信</div>
+  <div class="arrow">→</div>
+  <div class="step"><b>④ 編集</b>送信後に表示される<br>編集URLで再編集</div>
+</div>
+
+<h2>5. データの所在（管理者向け）</h2>
+<div class="card">
+  <ul>
+    <li>スプレッドシート「日程調整」<br>
+      <span class="url">https://docs.google.com/spreadsheets/d/1Me_yfDFQGLuMup-pvmEPqhTXoftBOr_MyKX0L22dOM0/edit</span>
+      <code>Events</code> シートにイベント情報、<code>Answers</code> シートに回答（マーク・連絡事項・編集トークン）が保存されます。</li>
+    <li>現在のイベント「砂川さん日程調整」：2026-12-17〜2027-01-14／9:00〜18:00／60分間隔（29日・261枠）。砂川さんの回答（&times;70枠・連絡事項付き）は事前に登録済みです。</li>
+    <li>コード・デプロイの管理は Apps Script プロジェクト（admin@petadimension.org 名義）で行います。コード変更後は必ず「デプロイ → デプロイを管理 → 鉛筆アイコン → 新バージョン」で再公開してください。</li>
+  </ul>
+</div>
+
+<footer>作成: 2026-12-15 · トントン風日程調整アプリ（Google Apps Script + スプレッドシート）</footer>
+</div>
+</body>
+</html>

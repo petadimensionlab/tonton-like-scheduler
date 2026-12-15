@@ -1,0 +1,320 @@
+/** トントン風 日程調整 / Code.gs */
+const DB = SpreadsheetApp.getActiveSpreadsheet();
+const EVENT_SHEET = 'Events';
+const ANSWER_SHEET = 'Answers';
+const MARKS = ['☆','○','△','×'];
+const MAX_SLOTS = 300;
+
+
+/**
+ * 初回のみ、スクリプトの編集画面から主催者本人が実行してください。
+ * 実行者のメールアドレスを作成許可リストに登録します。
+ * ウェブアプリ内のボタンからは呼び出さないでください。
+ */
+function registerEventCreator_() {
+  const email = Session.getEffectiveUser().getEmail().trim().toLowerCase();
+  if (!email) {
+    throw new Error('メールアドレスを取得できません。組織のGoogleアカウントで実行してください。');
+  }
+  PropertiesService.getScriptProperties().setProperty('EVENT_CREATOR_EMAIL', email);
+  Logger.log('イベント作成者を登録しました: ' + email);
+}
+
+/**
+ * 参加者から呼び出されても、イベント作成を許可するのは
+ * スクリプトプロパティのメールアドレスと一致した場合のみ。
+ * activeUserが取得できない場合は安全側に倒して拒否します。
+ */
+function canCreateEvent() {
+  const allowed = (
+    PropertiesService.getScriptProperties().getProperty('EVENT_CREATOR_EMAIL') || ''
+  ).trim().toLowerCase();
+  const current = (Session.getActiveUser().getEmail() || '').trim().toLowerCase();
+
+  return Boolean(allowed && current && current === allowed);
+}
+
+function setup() {
+  ensureSheets_();
+  return '準備完了';
+}
+function ensureSheets_() {
+  let e=DB.getSheetByName(EVENT_SHEET);
+  if(!e) {
+    e=DB.insertSheet(EVENT_SHEET);
+    e.appendRow(['id','title','dates_json','start','end','step','created_at','admin_token']);
+    e.setFrozenRows(1);
+  }
+  let a=DB.getSheetByName(ANSWER_SHEET);
+  if(!a) {
+    a=DB.insertSheet(ANSWER_SHEET);
+    a.appendRow(['event_id','answer_id','edit_token','name','marks_json','updated_at']);
+    a.setFrozenRows(1);
+  }
+}
+function doGet(e) {
+  const t = HtmlService.createTemplateFromFile('Index');
+  const safe = value => JSON.stringify(String(value || '')).replace(/</g, '\\u003c');
+  t.initialEventId = safe(e && e.parameter && e.parameter.e);
+  t.initialEditToken = safe(e && e.parameter && e.parameter.edit);
+  t.appUrl = safe(ScriptApp.getService().getUrl());
+  return t.evaluate()
+    .setTitle('日程調整')
+    .addMetaTag('viewport','width=device-width, initial-scale=1');
+}
+function random_(){ return Utilities.getUuid().replace(/-/g,''); }
+function requireText_(v,limit,label) {
+  const s=String(v||'').trim();
+  if(!s || s.length>limit) throw new Error(label+'を確認してください（1〜'+limit+'文字）。');
+  return s;
+}
+function slots_(dates,start,end,step) {
+  if(!Array.isArray(dates) || dates.length<1 || dates.length>20) throw new Error('候補日は1〜20日です。');
+  if(![15,30,60].includes(step)) throw new Error('時間間隔が不正です。');
+  const toMin=s=>{ if(!/^\d{2}:\d{2}$/.test(s)) throw new Error('時刻が不正です。'); const [h,m]=s.split(':').map(Number); if(h>23||m>59)throw new Error('時刻が不正です。'); return 60*h+m; };
+  const st=toMin(start),en=toMin(end);
+  if(en<=st || (en-st)%step!==0) throw new Error('終了時刻は開始時刻より後にし、間隔の倍数にしてください。');
+  const uniq=[...new Set(dates)];
+  if(uniq.length!==dates.length || uniq.some(d=>!/^\d{4}-\d{2}-\d{2}$/.test(d)||isNaN(Date.parse(d+'T12:00:00Z'))||new Date(d+'T12:00:00Z').toISOString().slice(0,10)!==d)) throw new Error('候補日が不正です。');
+  const result=[];
+  uniq.sort().forEach(d=>{for(let m=st;m<en;m+=step){
+    result.push(d+' '+String(Math.floor(m/60)).padStart(2,'0')+':'+String(m%60).padStart(2,'0'));
+  }});
+  if(result.length>MAX_SLOTS) throw new Error('候補時間枠は最大300個です。');
+  return result;
+}
+function createEvent(input) {
+  // サーバー側で必ず権限を確認。画面側の非表示だけに依存しない。
+  if (!canCreateEvent()) {
+    throw new Error('イベントの新規作成は許可されていません。');
+  }
+
+  if (!input) {
+    throw new Error(
+      'イベント情報が渡されていません。画面側の送信処理を確認してください。'
+    );
+  }
+
+  const title = requireText_(input.title,100,'イベント名');
+  const dates = input.dates;
+  const start = String(input.start||'');
+  const end = String(input.end||'');
+  const step = Number(input.step);
+  slots_(dates,start,end,step);
+
+  const id = random_(), adminToken = random_();
+  const lock = LockService.getScriptLock();
+  lock.waitLock(10000);
+
+  try {
+    ensureSheets_();
+    DB.getSheetByName(EVENT_SHEET).appendRow([
+      id,title,JSON.stringify([...dates].sort()),
+      start,end,step,new Date(),adminToken
+    ]);
+  } finally {
+    lock.releaseLock();
+  }
+
+  return {id,adminToken};
+}
+
+function findEvent_(id) {
+  const rows = DB.getSheetByName(EVENT_SHEET)
+    .getDataRange()
+    .getValues();
+
+  for (let i = 1; i < rows.length; i++) {
+    if (String(rows[i][0]) === String(id)) {
+      const r = rows[i];
+
+      return {
+        id: String(r[0]),
+        title: String(r[1]),
+        dates: JSON.parse(r[2]),
+
+        // 時刻を HH:mm 形式に統一
+        start: normalizeTime_(r[3]),
+        end: normalizeTime_(r[4]),
+
+        step: Number(r[5]),
+        adminToken: String(r[7])
+      };
+    }
+  }
+
+  throw new Error('イベントが見つかりません。');
+}
+
+function getEvent(id, editToken) {
+  ensureSheets_();
+
+  const e = findEvent_(String(id || ''));
+
+  // スプレッドシートから取得した時刻を統一
+  const start = normalizeTime_(e.start);
+  const end = normalizeTime_(e.end);
+
+  // 正しい時刻形式で時間枠を生成
+  const slots = slots_(e.dates, start, end, e.step);
+
+  const rows = DB.getSheetByName(ANSWER_SHEET)
+    .getDataRange()
+    .getValues();
+
+  const answers = [];
+  let mine = null;
+
+  for (let i = 1; i < rows.length; i++) {
+    const r = rows[i];
+
+    if (String(r[0]) !== e.id) continue;
+
+    let marks;
+
+    try {
+      marks = JSON.parse(r[4]);
+    } catch (_) {
+      marks = {};
+    }
+
+    const safe = {
+      name: String(r[3]),
+      marks: marks
+    };
+
+    answers.push(safe);
+
+    if (
+      editToken &&
+      String(r[2]) === String(editToken)
+    ) {
+      mine = {
+        answerId: String(r[1]),
+        name: safe.name,
+        marks: marks
+      };
+    }
+  }
+
+  return {
+    id: e.id,
+    title: e.title,
+    dates: e.dates,
+    start: start,
+    end: end,
+    step: e.step,
+    slots: slots,
+    answers: answers,
+    mine: mine
+  };
+}
+
+function saveAnswer(input) {
+  const id=String(input.id||'');
+  const name=requireText_(input.name,40,'お名前');
+  const token=String(input.editToken||'');
+  const e=findEvent_(id);
+  const validSlots=new Set(slots_(e.dates,e.start,e.end,e.step));
+  const raw=input.marks;
+  if(!raw || typeof raw!=='object' || Array.isArray(raw)) throw new Error('回答が不正です。');
+  const marks={};
+  Object.keys(raw).forEach(k=>{
+    if(!validSlots.has(k) || !MARKS.includes(raw[k])) throw new Error('回答データに不正な値があります。');
+    marks[k]=raw[k];
+  });
+  const lock=LockService.getScriptLock();lock.waitLock(15000);
+  try {
+    const sheet=DB.getSheetByName(ANSWER_SHEET);
+    const rows=sheet.getDataRange().getValues();
+    if(token){
+      for(let i=1;i<rows.length;i++){
+        if(String(rows[i][0])===id && String(rows[i][2])===token){
+          sheet.getRange(i+1,4,1,3).setValues([[name,JSON.stringify(marks),new Date()]]);
+          return {editToken:token};
+        }
+      }
+      throw new Error('編集リンクが無効です。新しい回答として登録する場合はURLのedit=以降を削除してください。');
+    }
+    const newToken=random_();
+    sheet.appendRow([id,random_(),newToken,name,JSON.stringify(marks),new Date()]);
+    return {editToken:newToken};
+  }finally{lock.releaseLock();}
+}
+
+function testCreateEvent() {
+  const input = {
+    title: "動作確認テスト",
+    dates: ["2026-11-10"],
+    start: "09:00",
+    end: "12:00",
+    step: 30
+  };
+
+  const result = createEvent(input);
+
+  Logger.log("イベント作成成功");
+  Logger.log("イベントID: " + result.id);
+}
+
+function normalizeTime_(value) {
+  // Googleスプレッドシートの時刻型
+  if (value instanceof Date) {
+    if (isNaN(value.getTime())) {
+      throw new Error('時刻データが不正です');
+    }
+
+    return Utilities.formatDate(
+      value,
+      Session.getScriptTimeZone(),
+      'HH:mm'
+    );
+  }
+
+  // 数値型（1日を1とする時刻データ）
+  if (typeof value === 'number') {
+    if (value >= 0 && value < 1) {
+      const minutes = Math.round(value * 1440);
+
+      return String(Math.floor(minutes / 60))
+        .padStart(2, '0') + ':' +
+        String(minutes % 60).padStart(2, '0');
+    }
+  }
+
+  // 文字列型
+  const text = String(value).trim();
+  const match = text.match(
+    /^(\d{1,2}):(\d{2})(?::\d{2})?$/
+  );
+
+  if (match) {
+    const hour = Number(match[1]);
+    const minute = Number(match[2]);
+
+    if (hour <= 23 && minute <= 59) {
+      return String(hour).padStart(2, '0') +
+        ':' +
+        String(minute).padStart(2, '0');
+    }
+  }
+
+  throw new Error(
+    '時刻の形式が不正です: ' + text
+  );
+}
+
+// マイドライブ内のバナー画像を読み込み、画面に渡す
+function getBannerImage() {
+  const fileId = '1Icgq3ytTy8s08UVGM8HbUkwQpo61RmA0';
+  const blob = DriveApp.getFileById(fileId).getBlob();
+  const mimeType = blob.getContentType();
+
+  if (!['image/jpeg', 'image/png', 'image/gif', 'image/webp'].includes(mimeType)) {
+    throw new Error('バナー画像の形式が対応していません。');
+  }
+
+  return 'data:' + mimeType + ';base64,' +
+    Utilities.base64Encode(blob.getBytes());
+}
+

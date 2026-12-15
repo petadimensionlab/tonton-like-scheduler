@@ -1,0 +1,363 @@
+/** トントン風 日程調整 / Code.gs */
+const DB = SpreadsheetApp.getActiveSpreadsheet();
+const EVENT_SHEET = 'Events';
+const ANSWER_SHEET = 'Answers';
+const MARKS = ['☆','○','△','\u00d7'];
+const MAX_SLOTS = 300;
+const MAX_NOTES = 500; // 連絡事項（自由文）の最大文字数
+
+
+/**
+ * イベント作成の権限チェックは解除済み。
+ * Googleアカウントの種類（組織アカウント等）は不要で、
+ * ウェブアプリのURLを知っている人なら誰でも作成できます。
+ * 公開用トップURLは作成リンク、?e=<ID>付きURLは参加リンクとして使い分けます。
+ */
+function canCreateEvent() {
+  return true;
+}
+
+function setup() {
+  ensureSheets_();
+  return '準備完了';
+}
+function ensureSheets_() {
+  let e=DB.getSheetByName(EVENT_SHEET);
+  if(!e) {
+    e=DB.insertSheet(EVENT_SHEET);
+    e.appendRow(['id','title','dates_json','start','end','step','created_at','admin_token']);
+    e.setFrozenRows(1);
+  }
+  let a=DB.getSheetByName(ANSWER_SHEET);
+  if(!a) {
+    a=DB.insertSheet(ANSWER_SHEET);
+    a.appendRow(['event_id','answer_id','edit_token','name','marks_json','updated_at','notes']);
+    a.setFrozenRows(1);
+  }
+  ensureAnswerColumns_(a);
+}
+
+/**
+ * Answersシートに「notes」列（連絡事項）が存在することを確認する。
+ * 既存シート（notes列なし）にも末尾へ自動で追加する。
+ */
+function ensureAnswerColumns_(a) {
+  const header = a.getRange(1, 1, 1, Math.max(a.getLastColumn(), 1)).getValues()[0]
+    .map(v => String(v).trim());
+  if (!header.includes('notes')) {
+    // 旧シート（6列）の末尾に notes 列を追加して7列目にする
+    a.getRange(1, Math.max(header.length, 6) + 1).setValue('notes');
+  }
+}
+
+/** 読み取ったAnswersデータ（getValues結果）からnotes列の0始まりインデックスを求める。*/
+function notesColIndex_(rows) {
+  if (!rows.length) return -1;
+  return rows[0].map(v => String(v).trim()).indexOf('notes');
+}
+function doGet(e) {
+  const t = HtmlService.createTemplateFromFile('Index');
+  const safe = value => JSON.stringify(String(value || '')).replace(/</g, '\\u003c');
+  t.initialEventId = safe(e && e.parameter && e.parameter.e);
+  t.initialEditToken = safe(e && e.parameter && e.parameter.edit);
+  t.appUrl = safe(ScriptApp.getService().getUrl());
+  return t.evaluate()
+    .setTitle('日程調整')
+    .addMetaTag('viewport','width=device-width, initial-scale=1');
+}
+function random_(){ return Utilities.getUuid().replace(/-/g,''); }
+function requireText_(v,limit,label) {
+  const s=String(v||'').trim();
+  if(!s || s.length>limit) throw new Error(label+'を確認してください（1〜'+limit+'文字）。');
+  return s;
+}
+/** 連絡事項（任意の自由文）。未入力可、MAX_NOTES文字まで。 */
+function normalizeNotes_(v) {
+  const s=String(v ?? '').trim();
+  if(s.length>MAX_NOTES) throw new Error('連絡事項を確認してください（最大'+MAX_NOTES+'文字）。');
+  return s;
+}
+function slots_(dates,start,end,step) {
+  if(!Array.isArray(dates) || dates.length<1 || dates.length>31) throw new Error('候補日は1〜31日です。');
+  if(![15,30,60].includes(step)) throw new Error('時間間隔が不正です。');
+  const toMin=s=>{ if(!/^\d{2}:\d{2}$/.test(s)) throw new Error('時刻が不正です。'); const [h,m]=s.split(':').map(Number); if(h>23||m>59)throw new Error('時刻が不正です。'); return 60*h+m; };
+  const st=toMin(start),en=toMin(end);
+  if(en<=st || (en-st)%step!==0) throw new Error('終了時刻は開始時刻より後にし、間隔の倍数にしてください。');
+  const uniq=[...new Set(dates)];
+  if(uniq.length!==dates.length || uniq.some(d=>!/^\d{4}-\d{2}-\d{2}$/.test(d)||isNaN(Date.parse(d+'T12:00:00Z'))||new Date(d+'T12:00:00Z').toISOString().slice(0,10)!==d)) throw new Error('候補日が不正です。');
+  const result=[];
+  uniq.sort().forEach(d=>{for(let m=st;m<en;m+=step){
+    result.push(d+' '+String(Math.floor(m/60)).padStart(2,'0')+':'+String(m%60).padStart(2,'0'));
+  }});
+  if(result.length>MAX_SLOTS) throw new Error('候補時間枠は最大300個です。');
+  return result;
+}
+function createEvent(input) {
+  // サーバー側で必ず権限を確認。画面側の非表示だけに依存しない。
+  if (!canCreateEvent()) {
+    throw new Error('イベントの新規作成は許可されていません。');
+  }
+
+  if (!input) {
+    throw new Error(
+      'イベント情報が渡されていません。画面側の送信処理を確認してください。'
+    );
+  }
+
+  const title = requireText_(input.title,100,'イベント名');
+  const dates = input.dates;
+  const start = String(input.start||'');
+  const end = String(input.end||'');
+  const step = Number(input.step);
+  slots_(dates,start,end,step);
+
+  const id = random_(), adminToken = random_();
+  const lock = LockService.getScriptLock();
+  lock.waitLock(10000);
+
+  try {
+    ensureSheets_();
+    DB.getSheetByName(EVENT_SHEET).appendRow([
+      id,title,JSON.stringify([...dates].sort()),
+      start,end,step,new Date(),adminToken
+    ]);
+  } finally {
+    lock.releaseLock();
+  }
+
+  return {id,adminToken};
+}
+
+function findEvent_(id) {
+  const rows = DB.getSheetByName(EVENT_SHEET)
+    .getDataRange()
+    .getValues();
+
+  for (let i = 1; i < rows.length; i++) {
+    if (String(rows[i][0]) === String(id)) {
+      const r = rows[i];
+
+      return {
+        id: String(r[0]),
+        title: String(r[1]),
+        dates: JSON.parse(r[2]),
+
+        // 時刻を HH:mm 形式に統一
+        start: normalizeTime_(r[3]),
+        end: normalizeTime_(r[4]),
+
+        step: Number(r[5]),
+        adminToken: String(r[7])
+      };
+    }
+  }
+
+  throw new Error('イベントが見つかりません。');
+}
+
+function getEvent(id, editToken) {
+  ensureSheets_();
+
+  const e = findEvent_(String(id || ''));
+
+  // スプレッドシートから取得した時刻を統一
+  const start = normalizeTime_(e.start);
+  const end = normalizeTime_(e.end);
+
+  // 正しい時刻形式で時間枠を生成
+  const slots = slots_(e.dates, start, end, e.step);
+
+  const rows = DB.getSheetByName(ANSWER_SHEET)
+    .getDataRange()
+    .getValues();
+
+  const answers = [];
+  let mine = null;
+  const notesIdx = notesColIndex_(rows);
+
+  for (let i = 1; i < rows.length; i++) {
+    const r = rows[i];
+
+    if (String(r[0]) !== e.id) continue;
+
+    let marks;
+
+    try {
+      marks = JSON.parse(r[4]);
+    } catch (_) {
+      marks = {};
+    }
+
+    const notes = notesIdx >= 0 ? String(r[notesIdx] ?? '').trim() : '';
+
+    const safe = {
+      name: String(r[3]),
+      marks: marks,
+      notes: notes
+    };
+
+    answers.push(safe);
+
+    if (
+      editToken &&
+      String(r[2]) === String(editToken)
+    ) {
+      mine = {
+        answerId: String(r[1]),
+        name: safe.name,
+        marks: marks,
+        notes: notes
+      };
+    }
+  }
+
+  return {
+    id: e.id,
+    title: e.title,
+    dates: e.dates,
+    start: start,
+    end: end,
+    step: e.step,
+    slots: slots,
+    answers: answers,
+    mine: mine
+  };
+}
+
+function saveAnswer(input) {
+  const id=String(input.id||'');
+  const name=requireText_(input.name,40,'お名前');
+  const notes=normalizeNotes_(input.notes);
+  const token=String(input.editToken||'');
+  const e=findEvent_(id);
+  const validSlots=new Set(slots_(e.dates,e.start,e.end,e.step));
+  const raw=input.marks;
+  if(!raw || typeof raw!=='object' || Array.isArray(raw)) throw new Error('回答が不正です。');
+  const marks={};
+  Object.keys(raw).forEach(k=>{
+    if(!validSlots.has(k) || !MARKS.includes(raw[k])) throw new Error('回答データに不正な値があります。');
+    marks[k]=raw[k];
+  });
+  const lock=LockService.getScriptLock();lock.waitLock(15000);
+  try {
+    const sheet=DB.getSheetByName(ANSWER_SHEET);
+    ensureAnswerColumns_(sheet);
+    const rows=sheet.getDataRange().getValues();
+    const notesIdx=notesColIndex_(rows); // 0始まり。常に存在することは保証済み
+    if(notesIdx<0) throw new Error('Answersシートに連絡事項列がありません。setup()を実行してください。');
+    if(token){
+      for(let i=1;i<rows.length;i++){
+        if(String(rows[i][0])===id && String(rows[i][2])===token){
+          sheet.getRange(i+1,4,1,3).setValues([[name,JSON.stringify(marks),new Date()]]);
+          sheet.getRange(i+1,notesIdx+1,1,1).setValues([[notes]]);
+          return {editToken:token};
+        }
+      }
+      throw new Error('編集リンクが無効です。新しい回答として登録する場合はURLのedit=以降を削除してください。');
+    }
+    const newToken=random_();
+    const row=[id,random_(),newToken,name,JSON.stringify(marks),new Date()];
+    while(row.length<notesIdx) row.push('');
+    row[notesIdx]=notes;
+    sheet.appendRow(row);
+    return {editToken:newToken};
+  }finally{lock.releaseLock();}
+}
+
+// 動作確認（E2E）: イベント作成→回答2件（連絡事項付き）→編集→読み出し→後片付け
+function testCreateEvent() {
+  const dates = ['2026-12-20','2026-12-21'];
+  const ev = createEvent({title:'動作確認テスト', dates, start:'10:00', end:'11:00', step:30});
+  Logger.log('作成OK event=' + ev.id);
+
+  const a1 = saveAnswer({id:ev.id, name:'テスト太郎',
+    marks:{'2026-12-20 10:00':'○','2026-12-20 10:30':'○'},
+    notes:'連絡事項のテストです。12時以降は電話可能です。'});
+  const a2 = saveAnswer({id:ev.id, name:'テスト花子',
+    marks:{'2026-12-20 10:30':'△','2026-12-21 10:00':'○'},
+    notes:''});
+  Logger.log('回答2件OK token1=' + a1.editToken + ' token2=' + a2.editToken);
+
+  saveAnswer({id:ev.id, editToken:a1.editToken, name:'テスト太郎',
+    marks:{'2026-12-20 10:00':'☆'}, notes:'更新後の連絡事項'});
+
+  const data = getEvent(ev.id);
+  Logger.log('読み出し: answers=' + JSON.stringify(data.answers.map(x=>({name:x.name, notes:x.notes}))));
+  const t = getEvent(ev.id, a1.editToken);
+  Logger.log('mine.notes=' + (t.mine && t.mine.notes));
+
+  // 後片付け（テスト行を削除）
+  const es=DB.getSheetByName(EVENT_SHEET), as=DB.getSheetByName(ANSWER_SHEET);
+  let rows=es.getDataRange().getValues();
+  for(let i=rows.length-1;i>=1;i--) if(String(rows[i][0])===ev.id) es.deleteRow(i+1);
+  rows=as.getDataRange().getValues();
+  for(let i=rows.length-1;i>=1;i--) if(String(rows[i][0])===ev.id) as.deleteRow(i+1);
+  Logger.log('後片付け完了。テスト全行程OK');
+}
+
+function normalizeTime_(value) {
+  // Googleスプレッドシートの時刻型
+  if (value instanceof Date) {
+    if (isNaN(value.getTime())) {
+      throw new Error('時刻データが不正です');
+    }
+
+    return Utilities.formatDate(
+      value,
+      Session.getScriptTimeZone(),
+      'HH:mm'
+    );
+  }
+
+  // 数値型（1日を1とする時刻データ）
+  if (typeof value === 'number') {
+    if (value >= 0 && value < 1) {
+      const minutes = Math.round(value * 1440);
+
+      return String(Math.floor(minutes / 60))
+        .padStart(2, '0') + ':' +
+        String(minutes % 60).padStart(2, '0');
+    }
+  }
+
+  // 文字列型
+  const text = String(value).trim();
+  const match = text.match(
+    /^(\d{1,2}):(\d{2})(?::\d{2})?$/
+  );
+
+  if (match) {
+    const hour = Number(match[1]);
+    const minute = Number(match[2]);
+
+    if (hour <= 23 && minute <= 59) {
+      return String(hour).padStart(2, '0') +
+        ':' +
+        String(minute).padStart(2, '0');
+    }
+  }
+
+  throw new Error(
+    '時刻の形式が不正です: ' + text
+  );
+}
+
+// Drive内のバナー画像を読み込み、画面に渡す。
+// 導入時に自分のGoogle Driveへアップロードした画像（例: logo.png）のファイルIDをここへ設定する。
+// 空文字のあいだはバナーなしで動作する（画面側でも非表示になる）。
+const BANNER_FILE_ID = '1mzCbnG1oicFqKnJDzHgy2FcsdOJHNLxG';
+
+function getBannerImage() {
+  if (!BANNER_FILE_ID) return '';
+  const fileId = BANNER_FILE_ID;
+  const blob = DriveApp.getFileById(fileId).getBlob();
+  const mimeType = blob.getContentType();
+
+  if (!['image/jpeg', 'image/png', 'image/gif', 'image/webp'].includes(mimeType)) {
+    throw new Error('バナー画像の形式が対応していません。');
+  }
+
+  return 'data:' + mimeType + ';base64,' +
+    Utilities.base64Encode(blob.getBytes());
+}
+

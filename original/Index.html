@@ -1,0 +1,1299 @@
+<!DOCTYPE html>
+  <html lang="ja">
+    <head>
+      <base target="_top">
+      <meta charset="UTF-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      <style>
+        :root{
+          font-family:system-ui,-apple-system,sans-serif;
+          color:#23313c;
+          background:#f5f7fa
+        }
+        body{
+          margin:0
+        }
+        .wrap{
+          max-width:1100px;
+          margin:auto;
+          padding:18px
+        }
+        h1{
+          font-size:1.5rem
+        }
+        h2{
+          font-size:1.2rem
+        }
+        .card{
+          background:white;
+          border:1px solid #e2e8ed;
+          border-radius:12px;
+          padding:18px;
+          margin:14px 0;
+          box-shadow:0 2px 8px #00000008
+        }
+        label{
+          display:block;
+          margin:12px 0 5px;
+          font-weight:600
+        }
+        input,select,button{
+          font:inherit;
+          border:1px solid #b9c4ce;
+          border-radius:7px;
+          padding:9px
+        }
+        input[type=date]{
+          max-width:180px
+        }
+        button{
+          background:#2469ae;
+          color:#fff;
+          border-color:#2469ae;
+          cursor:pointer
+        }
+        button:disabled{
+          opacity:.55;
+          cursor:wait
+        }
+        .muted{
+          color:#667784;
+          font-size:.88rem
+        }
+        .small{
+          font-size:.88rem
+        }
+        .row{
+          display:flex;
+          gap:8px;
+          align-items:center;
+          flex-wrap:wrap
+        }
+        .hidden{
+          display:none!important
+        }
+        .dates{
+          display:flex;
+          gap:8px;
+          flex-wrap:wrap;
+          align-items:center
+        }
+        .date-chip{
+          background:#e7f0fb;
+          padding:6px 8px;
+          border-radius:7px
+        }
+        .date-chip button{
+          padding:1px 6px;
+          margin-left:5px
+        }
+        .status{
+          min-height:22px;
+          color:#b12424;
+          white-space:pre-wrap
+        }
+        .palette button{
+          min-width:52px;
+          font-weight:800;
+          font-size:1.2rem;
+          background:white;
+          color:#24313b
+        }
+        .palette button.active{
+          outline:3px solid #245dbb
+        }
+        .legend{
+          font-size:.85rem;
+          margin:8px 0
+        }
+        .scroller{
+          overflow:auto;
+          border:1px solid #d8dfe6;
+          border-radius:8px;
+          touch-action:pan-x pan-y
+        }
+        table{
+          border-collapse:separate;
+          border-spacing:2px;
+          white-space:nowrap;
+          font-size:.82rem
+        }
+        th{
+          background:#f2f5f8;
+          position:sticky;
+          top:0;
+          z-index:2;
+          min-width:36px;
+          padding:6px
+        }
+        th.person{
+          position:sticky;
+          left:0;
+          z-index:3;
+          min-width:90px;
+          max-width:130px;
+          overflow:hidden;
+          text-overflow:ellipsis
+        }
+        td.person{
+          position:sticky;
+          left:0;
+          background:#fff;
+          z-index:1;
+          max-width:130px;
+          overflow:hidden;
+          text-overflow:ellipsis
+        }
+        td.slot{
+          width:38px;
+          min-width:38px;
+          text-align:center;
+          height:32px;
+          cursor:pointer;
+          border-radius:3px;
+          user-select:none;
+          touch-action:none;
+          font-weight:800
+        }
+        .m-star{
+          background:#ffe8a5;
+          color:#785600
+        }
+        .m-yes{
+          background:#bde9c8;
+          color:#116a35
+        }
+        .m-maybe{
+          background:#ffdbb5;
+          color:#91520b
+        }
+        .m-no{
+          background:#e2e6eb;
+          color:#4d5561
+        }
+        .m-empty{
+          background:#f3f5f8;
+          color:#a6acb2
+        }
+        .btn-secondary{
+          background:#fff;
+          color:#2469ae
+        }
+        .copy{
+          background:#3b5572
+        }
+        #message{
+          padding:6px 0
+        }
+
+        /* 日付ごとの表を縦に並べる */
+        .date-tables {
+          display: flex;
+          flex-direction: column;
+          gap: 24px;
+          width: 100%;
+        }
+
+        /* 1日分のまとまり */
+        .date-section {
+          border: 1px solid #dfe5ea;
+          border-radius: 12px;
+          padding: 14px;
+          background: #ffffff;
+          min-width: 0;
+        }
+
+        /* 日付の見出し */
+        .date-heading {
+          margin: 0 0 12px;
+          padding: 10px 14px;
+          background: #eaf3ff;
+          border-left: 5px solid #3978c6;
+          border-radius: 6px;
+          color: #243b53;
+          font-size: 16px;
+          font-weight: bold;
+        }
+
+        /* 日ごとに横スクロール */
+        .date-section .scroller {
+          width: 100%;
+          max-width: 100%;
+          overflow-x: auto;
+          -webkit-overflow-scrolling: touch;
+        }
+
+        /* 時間帯の列幅を統一 */
+        .date-section table {
+          border-collapse: separate;
+          border-spacing: 2px;
+          width: max-content;
+          min-width: 100%;
+        }
+
+        .date-section th:not(.person),
+        .date-section td.slot {
+          min-width: 42px;
+          text-align: center;
+        }
+
+        /* 名前の列を左側に固定 */
+        .date-section .person {
+          position: sticky;
+          left: 0;
+          z-index: 2;
+          background: #ffffff;
+          min-width: 90px;
+        }
+
+        /* スマートフォン用 */
+        @media (max-width: 600px) {
+          .date-section {
+            padding: 8px;
+          }
+
+          .date-heading {
+            font-size: 14px;
+          }
+
+          .date-section th:not(.person),
+          .date-section td.slot {
+            min-width: 38px;
+          }
+
+          .date-section .person {
+            min-width: 70px;
+          }
+        }
+
+        /* 候補日とマークの説明を横並びにする */
+        .date-heading {
+          display: flex;
+          align-items: center;
+          flex-wrap: wrap;
+          gap: 8px 20px;
+        }
+
+        /* マークの説明 */
+        .date-legend {
+          font-size: 12px;
+          font-weight: normal;
+          color: #40536b;
+          line-height: 1.8;
+        }
+
+        /* スマートフォンでは説明を次の行に */
+        @media (max-width: 600px) {
+          .date-legend {
+            flex-basis: 100%;
+            font-size: 11px;
+          }
+        }
+
+        /* 説明文の横並び・折り返し */
+        .legend {
+          display: flex;
+          flex-wrap: wrap;
+          gap: 8px;
+          align-items: center;
+        }
+
+        /* 各マークの共通デザイン */
+        .legend span {
+          display: inline-block;
+          padding: 5px 10px;
+          border-radius: 6px;
+          font-size: 12px;
+          font-weight: 500;
+          line-height: 1.5;
+        }
+
+        /* ☆ 対面で参加可能 */
+        .legend-star {
+          background-color: #FFE5A3;
+          color: #805400;
+        }
+
+        /* ○ オンラインであれば参加可能 */
+        .legend-yes {
+          background-color: #BFE9CC;
+          color: #176534;
+        }
+
+        /* △ 予定ありだが変更可能 */
+        .legend-maybe {
+          background-color: #F7D3AD;
+          color: #925000;
+        }
+
+        /* × 参加不可 */
+        .legend-no {
+          background-color: #E4E7EB;
+          color: #565D65;
+        }
+
+        /* 自分の回答入力表だけをコンパクトにする */
+        #myTable .date-section table {
+          width: max-content;
+          min-width: 0;
+          border-spacing: 1px;
+        }
+
+        /* 時刻の文字を小さくする */
+        #myTable .date-section th:not(.person) {
+          font-size: 10px;
+          min-width: 32px;
+          width: 32px;
+          padding: 3px 1px;
+          white-space: nowrap;
+        }
+
+        /* ☆○△×を入力するマスを狭くする */
+        #myTable .date-section td.slot {
+          min-width: 32px;
+          width: 32px;
+          height: 30px;
+          padding: 2px 1px;
+          font-size: 13px;
+          text-align: center;
+          box-sizing: border-box;
+        }
+
+        /* スマートフォンではさらにコンパクトに */
+        @media (max-width: 600px) {
+          #myTable .date-section th:not(.person),
+          #myTable .date-section td.slot {
+            min-width: 29px;
+            width: 29px;
+          }
+
+          #myTable .date-section th:not(.person) {
+            font-size: 9px;
+          }
+        }
+
+        /* 自分の回答入力表：日付を左、時間を横に配置 */
+        #myTable .my-date-grid {
+          border-collapse: separate;
+          border-spacing: 2px;
+          width: max-content;
+          min-width: 0;
+        }
+
+        /* 時刻の見出し */
+        #myTable .my-date-grid thead th {
+          min-width: 32px;
+          padding: 4px 2px;
+          font-size: 10px;
+          text-align: center;
+          white-space: nowrap;
+        }
+
+        /* 日付列 */
+        #myTable .my-date-grid .date-col {
+          position: sticky;
+          left: 0;
+          z-index: 2;
+          min-width: 94px;
+          padding: 4px 6px;
+          background: #eaf3ff;
+          color: #243b53;
+          font-size: 11px;
+          white-space: nowrap;
+          text-align: left;
+        }
+
+        /* 回答マス */
+        #myTable .my-date-grid td.slot {
+          min-width: 32px;
+          width: 32px;
+          height: 30px;
+          padding: 2px;
+          text-align: center;
+          box-sizing: border-box;
+          font-size: 13px;
+          touch-action: none;
+        }
+
+        /* スマートフォン */
+        @media (max-width: 600px) {
+          #myTable .my-date-grid .date-col {
+            min-width: 80px;
+            font-size: 10px;
+            padding: 3px;
+          }
+
+          #myTable .my-date-grid thead th:not(.date-col),
+          #myTable .my-date-grid td.slot {
+            min-width: 29px;
+            width: 29px;
+          }
+        }
+
+        /* 回答保存ボタンの下に表示するメッセージ */
+        .save-message {
+          margin-top: 10px;
+          padding: 10px 14px;
+          border-radius: 8px;
+          font-size: 14px;
+          line-height: 1.6;
+          overflow-wrap: anywhere;
+        }
+
+        .save-message[hidden] {
+          display: none;
+        }
+
+        /* 保存成功 */
+        .save-message.success {
+          background: #e8f5e9;
+          color: #1b5e20;
+          border: 1px solid #a5d6a7;
+        }
+
+        /* エラー */
+        .save-message.error {
+          background: #ffebee;
+          color: #b71c1c;
+          border: 1px solid #ef9a9a;
+        }
+
+        /* 処理中 */
+        .save-message.progress {
+          background: #eaf3ff;
+          color: #174c86;
+          border: 1px solid #b8d5f5;
+        }
+
+        /* 編集URLボタンをメッセージの下に表示 */
+        #editLinkArea {
+          margin-top: 10px;
+        }
+
+        /* hiddenクラスが付いている場合は非表示 */
+        #editLinkArea.hidden {
+          display: none !important;
+        }
+
+        /* ボタンの見た目 */
+        #editLinkArea button {
+          padding: 10px 16px;
+          font-size: 14px;
+          border-radius: 8px;
+        }
+
+        /* 回答一覧の見出しと更新ボタン */
+        .answer-list-header {
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          flex-wrap: wrap;
+          gap: 10px;
+          margin-bottom: 14px;
+        }
+
+        .answer-list-header h2 {
+          margin: 0;
+        }
+
+        /* 更新ボタンをコンパクトに */
+        .answer-list-header button {
+          width: auto;
+          padding: 8px 12px;
+          font-size: 13px;
+          white-space: nowrap;
+        }
+
+        /* スマートフォン */
+        @media (max-width: 600px) {
+          .answer-list-header {
+            align-items: flex-start;
+          }
+
+          .answer-list-header button {
+            font-size: 12px;
+            padding: 7px 10px;
+          }
+        }
+
+        .action-message {
+          margin-top: 8px;
+          padding: 9px 12px;
+          border-radius: 7px;
+          font-size: 13px;
+          line-height: 1.5;
+        }
+
+        .action-message[hidden] {
+          display: none !important;
+        }
+
+        .action-message.success {
+          background: #e8f5e9;
+          color: #1b5e20;
+          border: 1px solid #a5d6a7;
+        }
+
+        .action-message.progress {
+          background: #eaf3ff;
+          color: #174c86;
+          border: 1px solid #b8d5f5;
+        }
+
+        .action-message.error {
+          background: #ffebee;
+          color: #b71c1c;
+          border: 1px solid #ef9a9a;
+        }
+
+        /* 参加者別の回答一覧だけをコンパクトに */
+        #allTable .date-section table {
+          width: max-content;
+          min-width: 0;
+          border-spacing: 1px;
+          table-layout: fixed;
+        }
+
+        /* 時刻の文字と列幅 */
+        #allTable .date-section th:not(.person) {
+          font-size: 10px;
+          min-width: 32px;
+          width: 32px;
+          padding: 3px 1px;
+          white-space: nowrap;
+          box-sizing: border-box;
+        }
+
+        /* ☆○△×のマス */
+        #allTable .date-section td.slot {
+          min-width: 32px;
+          width: 32px;
+          height: 28px;
+          padding: 2px 1px;
+          font-size: 12px;
+          text-align: center;
+          box-sizing: border-box;
+        }
+
+        /* 参加者名の列 */
+        #allTable .date-section .person {
+          min-width: 70px;
+          width: 70px;
+          max-width: 70px;
+          padding: 3px 4px;
+          font-size: 11px;
+          overflow-wrap: anywhere;
+          box-sizing: border-box;
+        }
+
+        /* スマートフォンではさらに少し縮小 */
+        @media (max-width: 600px) {
+          #allTable .date-section th:not(.person),
+          #allTable .date-section td.slot {
+            min-width: 29px;
+            width: 29px;
+          }
+
+          #allTable .date-section .person {
+            min-width: 60px;
+            width: 60px;
+            max-width: 60px;
+            font-size: 10px;
+          }
+        }
+
+        /* 回答入力欄と参加者別の回答一覧の間に余白を作る */
+        .answer-list-card {
+          margin-top: 500px;
+        }
+
+        /* スマートフォンでは少し狭くする */
+        @media (max-width: 600px) {
+          .answer-list-card {
+            margin-top: 24px;
+          }
+        }
+
+      </style>
+    </head>
+    <body>
+      <div class="wrap">
+        <h1>📅 日程調整</h1>
+        <div id="message" role="status"></div>
+        <div id="loadingScreen" style="text-align:center; padding:30px; color:#667784;">
+          日程調整を読み込んでいます…
+        </div>
+        <div id="create" class="card hidden">
+          <h2>新しい日程調整を作る</h2>
+          <label for="title">イベント名</label>
+          <input id="title" maxlength="100" placeholder="例：11月の集まり" style="width:min(90%,450px)">
+          <label for="date">候補日（1〜20日）</label>
+          <div class="row"><input type="date" id="date"><button type="button" class="btn-secondary" onclick="addDate()">日付を追加</button></div>
+          <div id="dates" class="dates" style="margin-top:8px"></div>
+          <div class="row">
+            <div><label for="start">開始</label><input type="time" id="start" value="09:00"></div>
+            <div><label for="end">終了</label><input type="time" id="end" value="18:00"></div>
+            <div><label for="step">時間間隔</label><select id="step"><option value="30">30分</option><option value="15">15分</option><option value="60">60分</option></select></div>
+          </div>
+          <p class="muted">候補日は最大20日、合計300枠まで。すべての日付で同じ時間帯を使います。</p>
+
+          <button
+            type="button"
+            id="createBtn"
+            onclick="window.createEvent()">
+            イベントを作成する
+          </button>
+
+          <p id="createStatus" role="status" class="status"></p>
+        </div>
+        <div id="event" class="hidden">
+          <div class="card">
+            <h2 id="eventTitle"></h2>
+          </div>
+          <div class="card">
+            <h2>回答を入力する</h2>
+            <label for="name">お名前</label><input id="name" maxlength="40" placeholder="例：田中">
+            <p class="small">マークを選んで時間のマスをクリックしてください（押したままなぞれます）。</p>
+            <div class="row palette" id="palette"></div>
+
+            <p class="legend">
+              <span class="legend-star">☆ 対面で参加可能</span>
+              <span class="legend-yes">○ オンラインであれば参加可能</span>
+              <span class="legend-maybe">△ 予定ありだが変更可能</span>
+              <span class="legend-no">× 参加不可</span>
+            </p>
+
+            <div id="myTable"></div>
+
+            <div class="row" style="margin-top:12px">
+              <button id="saveBtn" onclick="save()">回答を送信する</button>
+              <button class="btn-secondary" onclick="fillAll('')">
+                入力をすべて消す
+              </button>
+            </div>
+
+            <!-- 回答保存時のメッセージ表示欄 -->
+
+              <!-- 回答送信後のメッセージ -->
+                <div id="saveMessage" class="save-message"
+                  role="status" aria-live="polite" hidden></div>
+
+                <!-- 回答送信後に表示する編集URLボタン -->
+                  <div id="editLinkArea" class="hidden">
+                    <button
+                      type="button"
+                      id="copyEdit"
+                      class="btn-secondary"
+                      onclick="copyLink(true)">
+                      自分の編集URLをコピー
+                    </button>
+
+                    <div id="copyEditMessage"
+                      class="action-message"
+                      role="status"
+                      aria-live="polite"
+
+                      hidden></div>
+
+                  </div>
+                </div>
+
+                <div class="card">
+                  <button
+                    type="button"
+                    class="copy"
+                    onclick="copyLink(false)">
+                    新規登録用URLをコピー
+                  </button>
+                </div>
+
+                <!-- 北海道大学 大学院先端生命科学研究院のバナー -->
+                  <div style="margin-top:16px; text-align:center;">
+                    <a href="https://life.sci.hokudai.ac.jp/fa"
+                       target="_blank"
+                       rel="noopener noreferrer"
+                       aria-label="北海道大学 大学院先端生命科学研究院のサイトを開く">
+                      <img
+                        id="bannerImage"
+                        src=""
+                        alt="北海道大学 大学院先端生命科学研究院"
+                        style="display:block; width:100%; max-width:200px; height:auto; margin:0 auto; border-radius:8px;">
+                    </a>
+                  </div>
+
+                <div class="card answer-list-card">
+
+                  <div class="answer-list-header">
+                    <h2>参加者別の回答一覧</h2>
+
+                    <button
+                      type="button"
+                      id="refreshBtn"
+                      class="btn-secondary"
+                      onclick="refreshWithFeedback()">
+                      ↻ 最新の回答に更新
+                    </button>
+
+                    <div id="refreshMessage"
+                      class="action-message"
+                      role="status"
+                      aria-live="polite"
+                      hidden></div>
+
+                  </div>
+
+                  <div id="allTable"></div>
+                </div>
+
+              </div>
+            </div>
+            <script>
+              let dates=[],eventData=null,editToken='',myMarks={},selected='○',painting=false;
+              const symbols=['☆','○','△','×'];
+              const cls={'☆':'m-star','○':'m-yes','△':'m-maybe','×':'m-no','':'m-empty'};
+              // GASの実際のWebアプリURLとクエリはサーバー側から受け取ります。
+              const eventId=<?!= initialEventId ?>;
+              const appUrl=<?!= appUrl ?>;
+              editToken=<?!= initialEditToken ?>;
+              function msg(s,ok=false){const e=document.getElementById('message');e.textContent=s;e.style.color=ok?'#197643':'#b12424'}
+              function call(fn,arg){return new Promise((resolve,reject)=>{google.script.run.withSuccessHandler(resolve).withFailureHandler(e=>reject(new Error(e.message||String(e))))[fn](arg)})}
+              function escapeHtml(v){return String(v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+              function addDate(){
+                const d=document.getElementById('date').value;
+                if(!d)return msg('候補日を選んでください。');
+                if(!dates.includes(d))dates.push(d);
+                dates.sort();drawDates();msg('');
+              }
+              function drawDates(){
+                document.getElementById('dates').innerHTML=dates.map(d=>`<span class="date-chip">${escapeHtml(d)} <button type="button" aria-label="削除" onclick="removeDate('${d}')">×</button></span>`).join('');
+              }
+              function removeDate(d){dates=dates.filter(x=>x!==d);drawDates()}
+
+              function createEvent() {
+                const btn = document.getElementById('createBtn');
+                let status = document.getElementById('createStatus');
+
+                // メッセージ表示欄がなければ自動作成
+                if (!status) {
+                  status = document.createElement('div');
+                  status.id = 'createStatus';
+                  status.style.margin = '12px 0';
+                  status.style.padding = '10px';
+                  status.style.background = '#eef6ff';
+                  status.style.border = '1px solid #90b8e8';
+                  status.style.whiteSpace = 'pre-wrap';
+
+                  if (btn) {
+                    btn.insertAdjacentElement('afterend', status);
+                  } else {
+                    document.body.prepend(status);
+                  }
+                }
+
+                function show(message) {
+                  status.textContent = message;
+                  console.log(message);
+                }
+
+                if (btn) btn.disabled = true;
+                show('① イベント作成を開始しました');
+
+                let payload;
+
+                try {
+                  payload = {
+                    title: document.getElementById('title').value.trim(),
+                    dates: Array.from(dates),
+                    start: document.getElementById('start').value,
+                    end: document.getElementById('end').value,
+                    step: Number(document.getElementById('step').value)
+                  };
+
+                  if (!payload.title || !payload.dates.length) {
+                    throw new Error(
+                    'イベント名と候補日を入力してください'
+                    );
+                  }
+
+                  show('② Google Apps Scriptへ送信しています');
+
+                  google.script.run
+                  .withSuccessHandler(async function(result) {
+                    show('③ イベントの保存に成功しました');
+
+                    try {
+                      editToken = '';
+
+                      // イベント情報の取得と画面表示の完了を待つ
+                      await openEvent(result.id);
+
+                      // 読み込み完了後に表示
+                      show('④ 回答画面の読み込みが完了しました');
+
+                    } catch (error) {
+                      show(
+                      '回答画面の読み込みエラー: ' +
+                      (error.message || String(error))
+                      );
+                    } finally {
+                      if (btn) btn.disabled = false;
+                    }
+                  })
+                  .withFailureHandler(function(error) {
+                    show('GASエラー: ' + error.message);
+                    if (btn) btn.disabled = false;
+                  })
+                  .createEvent(payload);
+
+                } catch (error) {
+                  show('画面側のエラー: ' + error.message);
+                  if (btn) btn.disabled = false;
+                }
+              }
+
+              function baseLink(){return appUrl+'?e='+encodeURIComponent(eventData.id)}
+
+              async function copyLink(personal) {
+                const link = baseLink() +
+                (personal && editToken
+                ? '&edit=' + encodeURIComponent(editToken)
+                : '');
+
+                const output = document.getElementById('copyEditMessage');
+
+                if (output && personal) {
+                  showActionMessage(
+                  output,
+                  '編集URLをコピーしています…',
+                  'progress'
+                  );
+                }
+
+                try {
+                  await navigator.clipboard.writeText(link);
+
+                  if (output && personal) {
+                    showActionMessage(
+                    output,
+                    '編集URLをコピーしました！',
+                    'success'
+                    );
+                  } else {
+                    msg('URLをコピーしました。', true);
+                  }
+
+                } catch (e) {
+                  // コピーが許可されない場合の代替手段
+                  window.prompt(
+                  'このURLを選択してコピーしてください',
+                  link
+                  );
+
+                  if (output && personal) {
+                    showActionMessage(
+                    output,
+                    'URLを表示しました。コピーして保存してください。',
+                    'progress'
+                    );
+                  }
+                }
+              }
+
+              function makeSlots(){
+                const groups={};
+                eventData.slots.forEach(s=>{const d=s.slice(0,10);(groups[d]??=[]).push(s)});
+                return groups;
+              }
+
+              function renderTable(el, people, editable) {
+
+                const groups = makeSlots();
+
+                // 日付別の表を格納する領域
+                const container = document.createElement('div');
+                container.className = 'date-tables';
+
+                Object.entries(groups).forEach(([date, ss]) => {
+
+                  // 日付ごとのまとまり
+                  const section = document.createElement('section');
+                  section.className = 'date-section';
+
+                  // 日付の見出し
+
+                  const heading = document.createElement('div');
+                  heading.className = 'date-heading';
+
+                  // 候補日
+                  const dateLabel = document.createElement('strong');
+                  dateLabel.textContent = date;
+
+                  // マークの説明
+                  const legend = document.createElement('span');
+                  legend.className = 'date-legend';
+                  legend.textContent =
+                  '☆ 対面で参加可能　' +
+                  '○ オンラインであれば参加可能　' +
+                  '△ 予定ありだが変更可能　' +
+                  '× 参加不可';
+
+                  heading.appendChild(dateLabel);
+                  heading.appendChild(legend);
+                  section.appendChild(heading);
+
+                  // この日付だけの表を作成
+                  const table = document.createElement('table');
+
+                  // 時間帯の見出し
+                  const header = document.createElement('tr');
+
+                  if (!editable) {
+                    const nameTh = document.createElement('th');
+                    nameTh.className = 'person';
+                    nameTh.textContent = '参加者';
+                    header.appendChild(nameTh);
+                  }
+
+                  ss.forEach(s => {
+                    const th = document.createElement('th');
+                    th.textContent = s.slice(11);
+                    header.appendChild(th);
+                  });
+
+                  table.appendChild(header);
+
+                  // 参加者ごとの回答
+                  people.forEach(p => {
+
+                    const tr = document.createElement('tr');
+
+                    if (!editable) {
+                      const nameTd = document.createElement('td');
+                      nameTd.className = 'person';
+                      nameTd.textContent = p.name || 'あなた';
+                      tr.appendChild(nameTd);
+                    }
+
+                    // この日付の時間枠だけ表示
+                    ss.forEach(s => {
+
+                      const m = p.marks[s] || '';
+
+                      const cell = document.createElement('td');
+                      cell.className = 'slot ' + (cls[m] || '');
+                      cell.textContent = m;
+
+                      // 自分の回答欄のみ編集可能
+                      if (editable) {
+                        cell.dataset.slot = s;
+
+                        cell.addEventListener('pointerdown', e => {
+                          e.preventDefault();
+                          painting = true;
+                          markSlot(s);
+                        });
+                      }
+
+                      tr.appendChild(cell);
+
+                    });
+
+                    table.appendChild(tr);
+                  });
+
+                  // 横幅が大きい日は、その日だけ横スクロール
+                  const scroller = document.createElement('div');
+                  scroller.className = 'scroller';
+                  scroller.appendChild(table);
+
+                  section.appendChild(scroller);
+                  container.appendChild(section);
+
+                });
+
+                el.replaceChildren(container);
+              }
+
+              function markSlot(s){myMarks[s]=selected;const cell=document.querySelector('#myTable [data-slot="'+s+'"]');if(cell){cell.textContent=selected;cell.className='slot '+cls[selected]}}
+
+              function renderMy() {
+                const el = document.getElementById('myTable');
+                const groups = makeSlots();
+
+                const table = document.createElement('table');
+                table.className = 'my-date-grid';
+
+                // 時刻の見出し行（各日共通）
+                const thead = document.createElement('thead');
+                const header = document.createElement('tr');
+
+                const dateTh = document.createElement('th');
+                dateTh.textContent = '候補日';
+                dateTh.className = 'date-col';
+                header.appendChild(dateTh);
+
+                // 最初の日付の時間帯を使用
+                const firstSlots = Object.values(groups)[0] || [];
+
+                firstSlots.forEach(slot => {
+                  const th = document.createElement('th');
+                  th.textContent = slot.slice(11);
+                  header.appendChild(th);
+                });
+
+                thead.appendChild(header);
+                table.appendChild(thead);
+
+                const tbody = document.createElement('tbody');
+
+                // 日付ごとに1行表示
+                Object.entries(groups).forEach(([date, slots]) => {
+                  const tr = document.createElement('tr');
+
+                  const dateCell = document.createElement('th');
+                  dateCell.className = 'date-col';
+                  dateCell.textContent = date;
+                  tr.appendChild(dateCell);
+
+                  slots.forEach(slot => {
+                    const mark = myMarks[slot] || '';
+                    const cell = document.createElement('td');
+
+                    cell.className = 'slot ' + (cls[mark] || '');
+                    cell.textContent = mark;
+                    cell.dataset.slot = slot;
+
+                    cell.addEventListener('pointerdown', e => {
+                      e.preventDefault();
+                      painting = true;
+                      markSlot(slot);
+                    });
+
+                    tr.appendChild(cell);
+                  });
+
+                  tbody.appendChild(tr);
+                });
+
+                table.appendChild(tbody);
+
+                const scroller = document.createElement('div');
+                scroller.className = 'scroller';
+                scroller.appendChild(table);
+
+                el.replaceChildren(scroller);
+              }
+
+              function fillAll(){myMarks={};renderMy()}
+              function drawPalette(){
+                const box=document.getElementById('palette');box.replaceChildren();
+                symbols.forEach(m=>{const b=document.createElement('button');b.type='button';b.textContent=m;b.className=(selected===m?'active ':'')+cls[m];b.onclick=()=>{selected=m;drawPalette()};box.appendChild(b)});
+              }
+              function showEvent(){
+                document.getElementById('create').classList.add('hidden');
+                document.getElementById('event').classList.remove('hidden');
+                document.getElementById('eventTitle').textContent=eventData.title;
+                if(eventData.mine){myMarks={...eventData.mine.marks};document.getElementById('name').value=eventData.mine.name}
+                renderMy();renderTable(document.getElementById('allTable'),eventData.answers,false);
+                document.getElementById('editLinkArea')
+                .classList.add('hidden');
+
+                drawPalette();
+              }
+              async function refresh(){
+                try{eventData=await getEventCall(eventData.id,editToken);renderTable(document.getElementById('allTable'),eventData.answers,false);msg('最新の回答を送信しました。',true)}
+                catch(e){msg(e.message)}
+              }
+              function getEventCall(id,token){return new Promise((resolve,reject)=>{google.script.run.withSuccessHandler(resolve).withFailureHandler(e=>reject(new Error(e.message||String(e)))).getEvent(id,token)})}
+              async function openEvent(id){eventData=await getEventCall(id,editToken);showEvent()}
+
+              async function save() {
+                const btn = document.getElementById('saveBtn');
+                const editArea = document.getElementById('editLinkArea');
+
+                btn.disabled = true;
+                editArea.classList.add('hidden');
+
+                showSaveMessage('回答を送信しています…', 'progress');
+
+                try {
+                  const r = await call('saveAnswer', {
+                    id: eventData.id,
+                    name: document.getElementById('name').value,
+                    marks: myMarks,
+                    editToken
+                  });
+
+                  editToken = r.editToken;
+
+                  await refresh();
+
+                  showSaveMessage(
+                  '回答を送信しました！下記の「自分の編集URL」で、後から回答を変更できますので、控えておいてください。',
+                  'success'
+                  );
+
+                  // 送信成功後に編集URLボタンを表示
+                  editArea.classList.remove('hidden');
+
+                } catch (e) {
+                  showSaveMessage(
+                  'エラー：' + (e.message || String(e)),
+                  'error'
+                  );
+                } finally {
+                  btn.disabled = false;
+                }
+              }
+
+              document.addEventListener('pointermove',e=>{if(!painting)return;const t=document.elementFromPoint(e.clientX,e.clientY);const c=t&&t.closest('#myTable [data-slot]');if(c)markSlot(c.dataset.slot)});
+              document.addEventListener('pointerup',()=>painting=false);
+              document.addEventListener('pointercancel',()=>painting=false);
+
+              if (eventId) {
+                // 参加者用URLの場合
+                openEvent(eventId)
+                .then(() => {
+                  document.getElementById('loadingScreen')
+                  .classList.add('hidden');
+                })
+                .catch(e => {
+                  const loading = document.getElementById('loadingScreen');
+                  loading.textContent =
+                  '読み込みエラー：' + (e.message || String(e));
+                });
+
+              } else {
+                // イベントIDがないときはサーバー側で作成権限を確認
+                google.script.run
+                  .withSuccessHandler(function(allowed) {
+                    document.getElementById('loadingScreen')
+                      .classList.add('hidden');
+
+                    if (allowed) {
+                      document.getElementById('create')
+                        .classList.remove('hidden');
+                    } else {
+                      msg('新しい日程調整を作成する権限がありません。参加用URLからアクセスしてください。');
+                    }
+                  })
+                  .withFailureHandler(function(error) {
+                    const loading = document.getElementById('loadingScreen');
+                    loading.textContent = '権限確認に失敗しました。再読み込みしてください。';
+                  })
+                  .canCreateEvent();
+              }
+
+              function showSaveMessage(text, type = 'error') {
+                const el = document.getElementById('saveMessage');
+                if (!el) return;
+
+                el.hidden = false;
+                el.className = 'save-message ' + type;
+                el.textContent = text;
+              }
+
+              async function refreshWithFeedback() {
+                const btn = document.getElementById('refreshBtn');
+                const output = document.getElementById('refreshMessage');
+
+                if (btn) btn.disabled = true;
+
+                showActionMessage(
+                output,
+                '最新の回答を取得しています…',
+                'progress'
+                );
+
+                try {
+                  await refresh();
+
+                  showActionMessage(
+                  output,
+                  '最新の回答に更新しました！',
+                  'success'
+                  );
+
+                } catch (error) {
+                  showActionMessage(
+                  output,
+                  '更新エラー：' + (error.message || String(error)),
+                  'error'
+                  );
+                } finally {
+                  if (btn) btn.disabled = false;
+                }
+              }
+
+              function showActionMessage(el, text, type) {
+                if (!el) return;
+
+                el.hidden = false;
+                el.className = 'action-message ' + type;
+                el.textContent = text;
+              }
+
+            
+              // Google Driveに保存したバナー画像を読み込む
+              google.script.run
+                .withSuccessHandler(function(imageData) {
+                  const image = document.getElementById('bannerImage');
+                  if (image) image.src = imageData;
+                })
+                .withFailureHandler(function(error) {
+                  console.error('バナー画像の読み込みに失敗しました:', error);
+                })
+                .getBannerImage();
+
+</script>
+
+            <script>
+              function testGasConnection() {
+                const output = document.getElementById('gasTestResult');
+
+                output.textContent = '通信中です…';
+
+                const input = {
+                  title: '画面からの通信テスト',
+                  dates: ['2026-11-10'],
+                  start: '09:00',
+                  end: '12:00',
+                  step: 30
+                };
+
+                try {
+                  google.script.run
+                  .withSuccessHandler(async function(result) {
+                    show('③ イベントの保存に成功しました');
+
+                    try {
+                      editToken = '';
+
+                      // 回答画面の読み込み完了を待つ
+                      await openEvent(result.id);
+
+                      show('④ 回答画面の読み込みが完了しました');
+
+                    } catch (error) {
+                      show(
+                      '回答画面の読み込みエラー: ' +
+                      (error.message || String(error))
+                      );
+                    } finally {
+                      if (btn) btn.disabled = false;
+                    }
+                  })
+                  .withFailureHandler(function(error) {
+                    output.textContent =
+                    '通信エラー: ' + error.message;
+                  })
+                  .createEvent(input);
+                } catch (error) {
+                  output.textContent =
+                  '画面側のエラー: ' + error.message;
+                }
+              }
+            </script>
+
+          </body>
+        </html>
